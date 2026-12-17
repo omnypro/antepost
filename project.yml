@@ -1,0 +1,21 @@
+name: Antepost
+options:
+  bundleIdPrefix: pro.omny
+  deploymentTarget:
+    iOS: "17.0"
+targets:
+  Antepost:
+    type: application
+    platform: iOS
+    sources: [Antepost]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: pro.omny.antepost
+        SWIFT_VERSION: "5.0"
+        TARGETED_DEVICE_FAMILY: "1"
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_CFBundleDisplayName: Antepost
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        INFOPLIST_KEY_UISupportedInterfaceOrientations: UIInterfaceOrientationPortrait
+        INFOPLIST_KEY_NSCameraUsageDescription: Antepost shows your reference photo over the live camera so you can line up a matching shot.
+        INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription: Antepost saves your matched shots to Photos.
