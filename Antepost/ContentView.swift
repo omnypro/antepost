@@ -13,6 +13,7 @@ struct ContentView: View {
     @State private var edgeOpacity = 0.9
     @State private var oldTilt: Tilt?
     @State private var showCompare = false
+    @State private var showStrength = false
     @State private var blink = false
 
     // Overlay transform: committed value plus the in-flight gesture delta.
@@ -31,6 +32,7 @@ struct ContentView: View {
         VStack(spacing: 0) {
             LevelBars(level: level, old: oldTilt)
                 .frame(height: 64)
+                .padding(.bottom, 10)
             viewfinder
                 .layoutPriority(1)
             controls
@@ -130,23 +132,28 @@ struct ContentView: View {
                 Button("Reset overlay", systemImage: "arrow.counterclockwise", action: resetTransform)
                     .labelStyle(.iconOnly)
                     .turned(level.hold)
-                    .frame(width: 40, height: 32)
+                    .frame(width: 40, height: 28)
                     .contentShape(Rectangle())
                     .opacity(hasMoved ? 1 : 0)
                     .disabled(!hasMoved)
-                StrengthScale(value: showEdges ? $edgeOpacity : $opacity)
-                Text((showEdges ? edgeOpacity : opacity).formatted(.percent.precision(.fractionLength(0))))
-                    .font(.system(size: 13, weight: .semibold))
-                    .monospacedDigit()
-                    .fixedSize()
-                    .turned(level.hold)
-                    .frame(width: 40)
-                    .accessibilityHidden(true)
+                Group {
+                    StrengthScale(value: showEdges ? $edgeOpacity : $opacity)
+                    Text((showEdges ? edgeOpacity : opacity).formatted(.percent.precision(.fractionLength(0))))
+                        .font(.system(size: 13, weight: .semibold))
+                        .monospacedDigit()
+                        .fixedSize()
+                        .turned(level.hold)
+                        .frame(width: 40)
+                        .accessibilityHidden(true)
+                }
+                .opacity(showStrength ? 1 : 0)
+                .allowsHitTesting(showStrength)
+                .accessibilityHidden(!showStrength)
             }
-            .frame(height: 32)
+            // Keeps its height while hidden so that the shutter never moves.
+            .frame(height: 28)
+            .padding(.top, 6)
             .buttonStyle(.plain)
-            .opacity(reference == nil ? 0.4 : 1)
-            .disabled(reference == nil)
             Spacer(minLength: 0)
             HStack {
                 beforeButton
@@ -159,20 +166,38 @@ struct ContentView: View {
             }
             .padding(.horizontal, 12)
             Spacer(minLength: 0)
-            HStack(spacing: 12) {
+            HStack(spacing: 10) {
                 GlassSegments(segments: [
-                    Segment(id: "photo", label: String(localized: "Photo"), isOn: !showEdges) { showEdges = false },
-                    Segment(id: "edges", label: String(localized: "Edges"), isOn: showEdges) { showEdges = true },
+                    Segment(id: "photo", label: String(localized: "Photo"), symbol: "photo", isOn: !showEdges) { showEdges = false },
+                    Segment(id: "edges", label: String(localized: "Edges"), symbol: "rectangle.dashed", isOn: showEdges) { showEdges = true },
                 ], hold: level.hold)
                 .disabled(reference == nil)
                 .opacity(reference == nil ? 0.5 : 1)
-                .frame(width: 152)
+                .frame(width: 100)
+                strengthButton
                 GlassSegments(segments: lensSegments, hold: level.hold)
             }
         }
         .padding(.horizontal, 16)
-        .padding(.top, 6)
-        .padding(.bottom, 2)
+    }
+
+    private var strengthButton: some View {
+        Button {
+            withAnimation(.easeInOut(duration: 0.2)) { showStrength.toggle() }
+        } label: {
+            Image(systemName: "circle.lefthalf.filled")
+                .font(.system(size: 17, weight: .semibold))
+                .foregroundStyle(showStrength ? Color.oldPhoto : .white)
+                .turned(level.hold)
+                .frame(width: 44, height: 44)
+                .contentShape(Circle())
+                .glassEffect(.regular.interactive(), in: Circle())
+        }
+        .buttonStyle(.plain)
+        .disabled(reference == nil)
+        .opacity(reference == nil ? 0.5 : 1)
+        .accessibilityLabel("Overlay strength")
+        .accessibilityAddTraits(showStrength ? .isSelected : [])
     }
 
     private var beforeButton: some View {
@@ -192,7 +217,7 @@ struct ContentView: View {
                         .foregroundStyle(.oldPhoto)
                         .turned(level.hold)
                         .frame(width: 56, height: 56)
-                        .glassEffect(.regular.interactive(), in: RoundedRectangle(cornerRadius: 14))
+                        .background(.white.opacity(0.12), in: RoundedRectangle(cornerRadius: 14))
                 }
             }
             .contentShape(Rectangle())
@@ -206,28 +231,23 @@ struct ContentView: View {
         return Button {
             showCompare = true
         } label: {
-            Image(systemName: "rectangle.split.2x1")
-                .font(.title3)
-                .foregroundStyle(.white.opacity(ready ? 1 : 0.4))
-                .frame(width: 56, height: 56)
-                .background {
-                    // The new photo pops in here, dimmed enough to keep the symbol readable.
-                    if let thumbnail = camera.lastThumbnail {
-                        Image(uiImage: thumbnail)
-                            .resizable()
-                            .scaledToFill()
-                            .frame(width: 56, height: 56)
-                            .overlay(.black.opacity(0.25))
-                            .clipShape(Circle())
-                            .id(camera.captureCount)
-                            .transition(.asymmetric(insertion: .scale(scale: 0.3).combined(with: .opacity), removal: .identity))
-                    }
+            Group {
+                if let after = camera.lastThumbnail {
+                    CompareThumbnail(before: reference, after: after)
+                        .id(camera.captureCount)
+                        .transition(.asymmetric(insertion: .scale(scale: 0.3).combined(with: .opacity), removal: .identity))
+                } else {
+                    Image(systemName: "rectangle.split.2x1")
+                        .font(.title3)
+                        .foregroundStyle(.white.opacity(0.4))
                 }
-                .animation(.spring(duration: 0.35, bounce: 0.3), value: camera.captureCount)
-                .turned(level.hold)
-                .glassEffect(.regular.interactive(ready), in: Circle())
+            }
+            .frame(width: 56, height: 56)
+            .animation(.spring(duration: 0.35, bounce: 0.3), value: camera.captureCount)
+            .turned(level.hold)
+            .glassEffect(.regular.interactive(ready), in: Circle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(UndimmedStyle())
         .disabled(!ready)
         .accessibilityLabel("Compare before and after")
     }

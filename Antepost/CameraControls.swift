@@ -76,10 +76,42 @@ private struct ShutterStyle: ButtonStyle {
     }
 }
 
+/// The new photo, with the old one on its left half once there is one to compare.
+struct CompareThumbnail: View {
+    let before: UIImage?
+    let after: UIImage
+
+    var body: some View {
+        ZStack {
+            filled(after)
+            if let before {
+                filled(before)
+                    .mask(alignment: .leading) { Rectangle().frame(width: 28) }
+                Rectangle().fill(.white).frame(width: 2)
+            }
+        }
+        .frame(width: 56, height: 56)
+        .clipShape(Circle())
+    }
+
+    private func filled(_ image: UIImage) -> some View {
+        Image(uiImage: image).resizable().scaledToFill().frame(width: 56, height: 56).clipped()
+    }
+}
+
+/// Leaves a disabled button at full strength, so that a new photo is easy to see.
+struct UndimmedStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label.opacity(configuration.isPressed ? 0.7 : 1)
+    }
+}
+
 /// One choice in a glass capsule.
 struct Segment: Identifiable {
     let id: String
     let label: String
+    /// Shown in place of the label, which VoiceOver still reads.
+    var symbol: String?
     let isOn: Bool
     var isOld = false
     let select: () -> Void
@@ -93,9 +125,16 @@ struct GlassSegments: View {
         HStack(spacing: 0) {
             ForEach(segments) { segment in
                 Button(action: segment.select) {
-                    Text(segment.label)
-                        .font(.system(size: hold.isSideways ? 12 : 14, weight: .semibold))
-                        .monospacedDigit()
+                    Group {
+                        if let symbol = segment.symbol {
+                            Image(systemName: symbol)
+                                .font(.system(size: 17, weight: .semibold))
+                        } else {
+                            Text(segment.label)
+                                .font(.system(size: hold.isSideways ? 12 : 14, weight: .semibold))
+                                .monospacedDigit()
+                        }
+                    }
                         .foregroundStyle(segment.isOn || segment.isOld ? Color.oldPhoto : .white)
                         .fixedSize()
                         .turned(hold)
@@ -104,6 +143,7 @@ struct GlassSegments: View {
                         .contentShape(Capsule())
                 }
                 .buttonStyle(.plain)
+                .accessibilityLabel(segment.label)
                 .accessibilityAddTraits(segment.isOn ? .isSelected : [])
             }
         }
