@@ -3,7 +3,7 @@ import PhotosUI
 
 struct ContentView: View {
     @StateObject private var camera = CameraModel()
-    @StateObject private var level = LevelMonitor()
+    @State private var level = LevelMonitor()
 
     @State private var pickerItem: PhotosPickerItem?
     @State private var reference: UIImage?
@@ -24,16 +24,17 @@ struct ContentView: View {
 
     private var overlayImage: UIImage? { showEdges ? (edges ?? reference) : reference }
 
+    private var hasMoved: Bool { position != .zero || scale != 1 || angle != .zero }
+
     var body: some View {
-        VStack(spacing: 10) {
-            levelBar
+        VStack(spacing: 0) {
+            LevelBars(level: level, old: oldTilt)
+                .frame(height: 64)
             viewfinder
-            if let hint = camera.lensHint {
-                Text(hint).font(.footnote).foregroundStyle(.secondary)
-            }
+                .layoutPriority(1)
             controls
+                .frame(maxHeight: .infinity)
         }
-        .padding(.horizontal, 8)
         .background(Color.black.ignoresSafeArea())
         .onAppear {
             camera.start()
@@ -59,17 +60,26 @@ struct ContentView: View {
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
                     .padding()
+                    .turned(level.hold)
             }
-            if let image = overlayImage {
-                Image(uiImage: image)
-                    .resizable()
-                    .scaledToFit()
-                    .opacity(showEdges ? edgeOpacity : opacity)
-                    .scaleEffect(scale * pinchDelta)
-                    .rotationEffect(angle + twistDelta)
-                    .offset(x: position.width + dragDelta.width, y: position.height + dragDelta.height)
-                    .allowsHitTesting(false)
+            GeometryReader { geo in
+                if let image = overlayImage {
+                    let sideways = level.hold.isSideways
+                    Image(uiImage: image)
+                        .resizable()
+                        .scaledToFit()
+                        .frame(width: sideways ? geo.size.height : geo.size.width,
+                               height: sideways ? geo.size.width : geo.size.height)
+                        .opacity(showEdges ? edgeOpacity : opacity)
+                        .scaleEffect(scale * pinchDelta)
+                        .rotationEffect(angle + twistDelta)
+                        .offset(x: position.width + dragDelta.width, y: position.height + dragDelta.height)
+                        .rotationEffect(level.hold.angle)
+                        .position(x: geo.size.width / 2, y: geo.size.height / 2)
+                        .animation(.easeInOut(duration: 0.25), value: level.hold)
+                }
             }
+            .allowsHitTesting(false)
             Color.clear
                 .contentShape(Rectangle())
                 .gesture(transformGesture)
@@ -80,10 +90,11 @@ struct ContentView: View {
 
     private var transformGesture: some Gesture {
         let drag = DragGesture()
-            .onChanged { dragDelta = $0.translation }
+            .onChanged { dragDelta = level.hold.upright($0.translation) }
             .onEnded {
-                position.width += $0.translation.width
-                position.height += $0.translation.height
+                let move = level.hold.upright($0.translation)
+                position.width += move.width
+                position.height += move.height
                 dragDelta = .zero
             }
         let pinch = MagnifyGesture()
@@ -101,71 +112,117 @@ struct ContentView: View {
         return drag.simultaneously(with: pinch).simultaneously(with: twist)
     }
 
-    private var levelBar: some View {
-        // Aim for the old photo's tilt when it is known, otherwise for level.
-        let target = oldTilt ?? Tilt()
-        let ok = abs(level.roll - target.roll) < 1 && abs(level.pitch - target.pitch) < 2
-        return HStack {
-            Text(tiltText("Roll", level.roll, old: oldTilt?.roll))
-            Spacer()
-            Text(tiltText("Pitch", level.pitch, old: oldTilt?.pitch))
-        }
-        .font(.footnote.monospacedDigit())
-        .padding(.horizontal, 12).padding(.vertical, 6)
-        .background(ok ? Color.green.opacity(0.35) : Color.white.opacity(0.1), in: Capsule())
-    }
-
-    private func tiltText(_ name: String, _ now: Double, old: Double?) -> String {
-        let text = String(format: "%@ %+.1f°", name, now)
-        guard let old else { return text }
-        return text + String(format: " (old %+.1f°)", old)
-    }
-
     private var controls: some View {
-        VStack(spacing: 12) {
+        VStack(spacing: 0) {
+            HStack(spacing: 10) {
+                Button("Reset overlay", systemImage: "arrow.counterclockwise", action: resetTransform)
+                    .labelStyle(.iconOnly)
+                    .turned(level.hold)
+                    .frame(width: 40, height: 32)
+                    .contentShape(Rectangle())
+                    .opacity(hasMoved ? 1 : 0)
+                    .disabled(!hasMoved)
+                StrengthScale(value: showEdges ? $edgeOpacity : $opacity)
+                Text((showEdges ? edgeOpacity : opacity).formatted(.percent.precision(.fractionLength(0))))
+                    .font(.system(size: 13, weight: .semibold))
+                    .monospacedDigit()
+                    .fixedSize()
+                    .turned(level.hold)
+                    .frame(width: 40)
+                    .accessibilityHidden(true)
+            }
+            .frame(height: 32)
+            .buttonStyle(.plain)
+            .opacity(reference == nil ? 0.4 : 1)
+            .disabled(reference == nil)
+            Spacer(minLength: 0)
             HStack {
-                Image(systemName: "circle.lefthalf.filled")
-                Slider(value: showEdges ? $edgeOpacity : $opacity, in: 0.05...0.95)
-            }
-            HStack(spacing: 14) {
-                PhotosPicker(selection: $pickerItem, matching: .images, preferredItemEncoding: .current) {
-                    Label("Before", systemImage: "photo")
+                beforeButton
+                Spacer()
+                ShutterButton(level: level, target: oldTilt ?? Tilt()) {
+                    camera.capture(angle: level.hold.captureAngle)
                 }
-                Toggle(isOn: $showEdges) { Text("Edges") }
-                    .toggleStyle(.button)
-                    .disabled(reference == nil)
-                Button("0.5x") { camera.setLens(0.5) }
-                Button("1x") { camera.setLens(1) }
-                Button("2x") { camera.setLens(2) }
+                Spacer()
+                compareButton
             }
-            .buttonStyle(.bordered)
-
-            HStack(spacing: 28) {
-                Button {
-                    resetTransform()
-                } label: {
-                    Image(systemName: "arrow.counterclockwise").font(.title3)
-                }
+            .padding(.horizontal, 12)
+            Spacer(minLength: 0)
+            HStack(spacing: 12) {
+                GlassSegments(segments: [
+                    Segment(id: "photo", label: String(localized: "Photo"), isOn: !showEdges) { showEdges = false },
+                    Segment(id: "edges", label: String(localized: "Edges"), isOn: showEdges) { showEdges = true },
+                ], hold: level.hold)
                 .disabled(reference == nil)
-
-                Button {
-                    camera.capture()
-                } label: {
-                    Circle()
-                        .strokeBorder(.white, lineWidth: 4)
-                        .background(Circle().fill(.white.opacity(0.85)).padding(6))
-                        .frame(width: 72, height: 72)
-                }
-
-                Button {
-                    showCompare = true
-                } label: {
-                    Image(systemName: "rectangle.split.2x1").font(.title3)
-                }
-                .disabled(reference == nil || camera.lastCapture == nil)
+                .opacity(reference == nil ? 0.5 : 1)
+                .frame(width: 152)
+                GlassSegments(segments: lensSegments, hold: level.hold)
             }
         }
-        .padding(.bottom, 8)
+        .padding(.horizontal, 16)
+        .padding(.top, 6)
+        .padding(.bottom, 2)
+    }
+
+    private var beforeButton: some View {
+        PhotosPicker(selection: $pickerItem, matching: .images, preferredItemEncoding: .current) {
+            Group {
+                if let reference {
+                    Image(uiImage: reference)
+                        .resizable()
+                        .scaledToFill()
+                        .frame(width: 56, height: 56)
+                        .turned(level.hold)
+                        .clipShape(RoundedRectangle(cornerRadius: 14))
+                        .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(.oldPhoto, lineWidth: 2))
+                } else {
+                    Image(systemName: "photo.badge.plus")
+                        .font(.title3)
+                        .foregroundStyle(.oldPhoto)
+                        .turned(level.hold)
+                        .frame(width: 56, height: 56)
+                        .glassEffect(.regular.interactive(), in: RoundedRectangle(cornerRadius: 14))
+                }
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Choose the before photo")
+    }
+
+    private var compareButton: some View {
+        let ready = reference != nil && camera.lastCapture != nil
+        return Button {
+            showCompare = true
+        } label: {
+            Image(systemName: "rectangle.split.2x1")
+                .font(.title3)
+                .foregroundStyle(.white.opacity(ready ? 1 : 0.4))
+                .turned(level.hold)
+                .frame(width: 56, height: 56)
+                .glassEffect(.regular.interactive(ready), in: Circle())
+        }
+        .buttonStyle(.plain)
+        .disabled(!ready)
+        .accessibilityLabel("Compare before and after")
+    }
+
+    /// The fixed lenses, plus a stop for the old photo unless a fixed one already fits.
+    private var lensSegments: [Segment] {
+        var stops = [0.5, 1, 2]
+        var old: Double?
+        if let matched = camera.matchedZoom {
+            if let near = stops.first(where: { abs($0 - matched) < 0.05 }) {
+                stops[stops.firstIndex(of: near)!] = matched
+            } else {
+                stops.append(matched)
+                stops.sort()
+            }
+            old = matched
+        }
+        return stops.map { stop in
+            Segment(id: "\(stop)", label: stop.formatted(.number.precision(.fractionLength(0...1))) + "×",
+                    isOn: camera.zoom == stop, isOld: stop == old) { camera.setZoom(stop) }
+        }
     }
 
     private func resetTransform() {
@@ -186,7 +243,7 @@ struct ContentView: View {
             edges = edgeImage
             oldTilt = tilt
             resetTransform()
-            if let focal { camera.match(focal35: focal) }
+            camera.match(focal35: focal)
         }
     }
 }

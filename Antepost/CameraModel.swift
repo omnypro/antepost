@@ -12,7 +12,9 @@ final class CameraModel: NSObject, ObservableObject {
     private var configured = false
 
     @Published var lastCapture: UIImage?
-    @Published var lensHint: String?
+    @Published private(set) var zoom = 1.0
+    /// Zoom that matches the old photo, when its focal length is known.
+    @Published private(set) var matchedZoom: Double?
     /// Why the viewfinder is black, when it is.
     @Published var notice: String?
 
@@ -62,38 +64,34 @@ final class CameraModel: NSObject, ObservableObject {
         } catch {}
     }
 
-    /// Manual lens buttons: 0.5x (ultra wide), 1x (main), 2x (main, digital crop).
-    func setLens(_ x: Double) {
+    /// Zoom relative to the main lens. Below 1 uses the ultra wide.
+    func setZoom(_ x: Double) {
+        zoom = x
         queue.async {
-            self.session.beginConfiguration()
-            self.swapInput(ultraWide: x < 1)
-            self.session.commitConfiguration()
-            self.applyZoom(x < 1 ? 1 : CGFloat(x))
-            DispatchQueue.main.async { self.lensHint = nil }
-        }
-    }
-
-    /// Pick a lens and zoom that approximates the old photo's field of view.
-    func match(focal35: Double) {
-        queue.async {
+            guard self.configured else { return }
             let hasUW = AVCaptureDevice.default(.builtInUltraWideCamera, for: .video, position: .back) != nil
-            let useUW = focal35 < 20 && hasUW
-            let base = useUW ? 13.0 : 24.0
-            let zoom = max(1.0, focal35 / base)
+            // The main lens cannot go wider than 1x, so anything noticeably wider needs the ultra wide.
+            let useUW = x < 0.95 && hasUW
             self.session.beginConfiguration()
             self.swapInput(ultraWide: useUW)
             self.session.commitConfiguration()
-            self.applyZoom(CGFloat(zoom))
-            let text = String(format: "Old photo ~%.0fmm equiv: %@ at %.1fx", focal35, useUW ? "ultra wide" : "main lens", zoom)
-            DispatchQueue.main.async { self.lensHint = text }
+            self.applyZoom(CGFloat(useUW ? x * 24 / 13 : x))
         }
     }
 
-    func capture() {
+    /// Adds a lens stop for the old photo's field of view and selects it.
+    func match(focal35: Double?) {
+        let base = 24.0
+        let wasMatched = matchedZoom == zoom
+        matchedZoom = focal35.map { $0 / base }
+        if let matchedZoom { setZoom(matchedZoom) } else if wasMatched { setZoom(1) }
+    }
+
+    func capture(angle: CGFloat) {
         queue.async {
             let settings = AVCapturePhotoSettings(format: [AVVideoCodecKey: AVVideoCodecType.jpeg])
-            if let c = self.output.connection(with: .video), c.isVideoRotationAngleSupported(90) {
-                c.videoRotationAngle = 90
+            if let c = self.output.connection(with: .video), c.isVideoRotationAngleSupported(angle) {
+                c.videoRotationAngle = angle
             }
             self.output.capturePhoto(with: settings, delegate: self)
         }

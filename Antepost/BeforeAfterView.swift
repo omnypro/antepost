@@ -32,7 +32,7 @@ struct BeforeAfterView: View {
                 split = min(max(value.location.x / geo.size.width, 0), 1)
             })
         }
-        .aspectRatio(3.0 / 4.0, contentMode: .fit)
+        .aspectRatio(after.size, contentMode: .fit)
         .background(Color.black)
     }
 }

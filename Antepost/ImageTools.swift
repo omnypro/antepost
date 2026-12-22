@@ -89,6 +89,6 @@ enum ImageTools {
         guard abs(y) / length > 0.2 else { return nil }
         // The stored axes run opposite to CoreMotion's. Gravity points at the bottom of the picture.
         if y > 0 { (x, y, z) = (-x, -y, -z) }
-        return Tilt(roll: atan2(x, -y) * 180 / .pi, pitch: asin(max(-1, min(1, z / length))) * 180 / .pi)
+        return Tilt(x: x / length, y: y / length, z: z / length)
     }
 }
