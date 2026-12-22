@@ -13,12 +13,19 @@ final class CameraModel: NSObject, ObservableObject {
 
     @Published var lastCapture: UIImage?
     @Published var lensHint: String?
+    /// Why the viewfinder is black, when it is.
+    @Published var notice: String?
 
     func start() {
         AVCaptureDevice.requestAccess(for: .video) { granted in
-            guard granted else { return }
+            guard granted else {
+                DispatchQueue.main.async { self.notice = "Camera access is off. Allow it in Settings." }
+                return
+            }
             self.queue.async {
                 if !self.configured { self.configure() }
+                let text = self.input == nil ? "No camera on this device." : nil
+                DispatchQueue.main.async { self.notice = text }
                 if !self.session.isRunning { self.session.startRunning() }
             }
         }

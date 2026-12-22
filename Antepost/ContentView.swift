@@ -51,6 +51,13 @@ struct ContentView: View {
     private var viewfinder: some View {
         ZStack {
             CameraPreview(session: camera.session)
+            if let notice = camera.notice {
+                Text(notice)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+                    .padding()
+            }
             if let image = overlayImage {
                 Image(uiImage: image)
                     .resizable()
