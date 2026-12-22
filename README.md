@@ -13,18 +13,19 @@ open Antepost.xcodeproj
 ```
 
 Set your signing team in Xcode, plug in your iPhone, and run. The camera needs a real device.
+The app needs iOS 26 or later.
 
 ## What it does
 
 - Overlay any library photo on the live camera, with opacity, drag, pinch and rotate.
 - Edges mode: outline version of the old photo, better for rooms where finishes changed.
-- Lens matching: reads the old photo's 35mm-equivalent focal length (EXIF) and picks the
-  ultra wide or main camera plus a digital zoom. Approximate: it assumes a 13mm ultra wide
-  and a 24mm main lens. Adjust `base` in `CameraModel.match` for your phone.
-- Roll and pitch readout (green when level) so tilt matches.
+- Lens matching: reads the old photo's 35mm-equivalent focal length (EXIF) and adds a lens
+  stop for it. Approximate: it assumes a 13mm ultra wide and a 24mm main lens.
+- Roll and pitch bars that show the old photo's tilt when an iPhone took it, and turn green when you
+  match it.
+- Works upright or sideways.
 
 ## Known gaps
 
-- Portrait only. A landscape "before" photo shows letterboxed; pinch to scale it.
 - The capture is the full 4:3 frame; the compare view crops the before photo to fill.
 - No auto-align. Vision's `VNHomographicImageRegistrationRequest` is the place to start.
