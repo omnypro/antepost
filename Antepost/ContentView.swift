@@ -10,6 +10,8 @@ struct ContentView: View {
     @State private var edges: UIImage?
     @State private var showEdges = false
     @State private var opacity = 0.5
+    @State private var edgeOpacity = 0.9
+    @State private var oldTilt: Tilt?
     @State private var showCompare = false
 
     // Overlay transform: committed value plus the in-flight gesture delta.
@@ -62,7 +64,7 @@ struct ContentView: View {
                 Image(uiImage: image)
                     .resizable()
                     .scaledToFit()
-                    .opacity(opacity)
+                    .opacity(showEdges ? edgeOpacity : opacity)
                     .scaleEffect(scale * pinchDelta)
                     .rotationEffect(angle + twistDelta)
                     .offset(x: position.width + dragDelta.width, y: position.height + dragDelta.height)
@@ -100,25 +102,33 @@ struct ContentView: View {
     }
 
     private var levelBar: some View {
-        let ok = abs(level.roll) < 1 && abs(level.pitch) < 2
+        // Aim for the old photo's tilt when it is known, otherwise for level.
+        let target = oldTilt ?? Tilt()
+        let ok = abs(level.roll - target.roll) < 1 && abs(level.pitch - target.pitch) < 2
         return HStack {
-            Text(String(format: "Roll %+.1f°", level.roll))
+            Text(tiltText("Roll", level.roll, old: oldTilt?.roll))
             Spacer()
-            Text(String(format: "Pitch %+.1f°", level.pitch))
+            Text(tiltText("Pitch", level.pitch, old: oldTilt?.pitch))
         }
         .font(.footnote.monospacedDigit())
         .padding(.horizontal, 12).padding(.vertical, 6)
         .background(ok ? Color.green.opacity(0.35) : Color.white.opacity(0.1), in: Capsule())
     }
 
+    private func tiltText(_ name: String, _ now: Double, old: Double?) -> String {
+        let text = String(format: "%@ %+.1f°", name, now)
+        guard let old else { return text }
+        return text + String(format: " (old %+.1f°)", old)
+    }
+
     private var controls: some View {
         VStack(spacing: 12) {
             HStack {
                 Image(systemName: "circle.lefthalf.filled")
-                Slider(value: $opacity, in: 0.05...0.95)
+                Slider(value: showEdges ? $edgeOpacity : $opacity, in: 0.05...0.95)
             }
             HStack(spacing: 14) {
-                PhotosPicker(selection: $pickerItem, matching: .images) {
+                PhotosPicker(selection: $pickerItem, matching: .images, preferredItemEncoding: .current) {
                     Label("Before", systemImage: "photo")
                 }
                 Toggle(isOn: $showEdges) { Text("Edges") }
@@ -170,9 +180,11 @@ struct ContentView: View {
         let upright = ImageTools.normalized(raw)
         let edgeImage = ImageTools.edgeOverlay(upright)
         let focal = ImageTools.focalLength35(from: data)
+        let tilt = ImageTools.tilt(from: data)
         await MainActor.run {
             reference = upright
             edges = edgeImage
+            oldTilt = tilt
             resetTransform()
             if let focal { camera.match(focal35: focal) }
         }

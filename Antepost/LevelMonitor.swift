@@ -1,6 +1,11 @@
 import CoreMotion
 import Foundation
 
+struct Tilt {
+    var roll = 0.0
+    var pitch = 0.0
+}
+
 /// Roll and pitch in degrees, 0 when the phone is upright and square to a wall.
 final class LevelMonitor: ObservableObject {
     private let manager = CMMotionManager()
