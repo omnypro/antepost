@@ -11,11 +11,15 @@ final class CameraModel: NSObject, ObservableObject {
     private var input: AVCaptureDeviceInput?
     private var configured = false
 
-    @Published var lastCapture: UIImage?
+    @Published private(set) var lastCapture: UIImage?
+    @Published private(set) var lastThumbnail: UIImage?
+    /// Goes up at the moment of exposure, then again in captureCount when the photo is ready.
+    @Published private(set) var shutterCount = 0
+    @Published private(set) var captureCount = 0
     @Published private(set) var zoom = 1.0
     /// Zoom that matches the old photo, when its focal length is known.
     @Published private(set) var matchedZoom: Double?
-    /// Why the viewfinder is black, when it is.
+    /// Why the viewfinder is black, or why the last photo was not saved.
     @Published var notice: String?
 
     func start() {
@@ -28,7 +32,8 @@ final class CameraModel: NSObject, ObservableObject {
                 if !self.configured { self.configure() }
                 let text = self.input == nil ? "No camera on this device." : nil
                 DispatchQueue.main.async { self.notice = text }
-                if !self.session.isRunning { self.session.startRunning() }
+                // Without a camera this call blocks the queue for seconds.
+                if self.input != nil, !self.session.isRunning { self.session.startRunning() }
             }
         }
     }
@@ -89,25 +94,71 @@ final class CameraModel: NSObject, ObservableObject {
 
     func capture(angle: CGFloat) {
         queue.async {
-            let settings = AVCapturePhotoSettings(format: [AVVideoCodecKey: AVVideoCodecType.jpeg])
-            if let c = self.output.connection(with: .video), c.isVideoRotationAngleSupported(angle) {
-                c.videoRotationAngle = angle
+            // Without a live connection, capturePhoto raises an exception.
+            guard let c = self.output.connection(with: .video), c.isActive else {
+                #if targetEnvironment(simulator)
+                self.simulateCapture(sideways: angle != 90)
+                #endif
+                return
             }
+            if c.isVideoRotationAngleSupported(angle) { c.videoRotationAngle = angle }
+            let settings = AVCapturePhotoSettings(format: [AVVideoCodecKey: AVVideoCodecType.jpeg])
             self.output.capturePhoto(with: settings, delegate: self)
         }
     }
+
+    private func show(_ image: UIImage) {
+        let thumbnail = ImageTools.normalized(image, maxDimension: 240)
+        DispatchQueue.main.async {
+            self.lastCapture = image
+            self.lastThumbnail = thumbnail
+            self.captureCount += 1
+        }
+    }
+
+    private func reportUnsaved(_ text: String) {
+        DispatchQueue.main.async { self.notice = text }
+    }
+
+    #if targetEnvironment(simulator)
+    /// Stands in for a photo so that the capture feedback and compare view can be tried.
+    private func simulateCapture(sideways: Bool) {
+        DispatchQueue.main.async { self.shutterCount += 1 }
+        let size = sideways ? CGSize(width: 1600, height: 1200) : CGSize(width: 1200, height: 1600)
+        show(UIGraphicsImageRenderer(size: size).image { context in
+            UIColor.systemTeal.setFill()
+            context.fill(CGRect(origin: .zero, size: size))
+            UIColor.systemBrown.setFill()
+            context.fill(CGRect(x: 0, y: size.height * 0.6, width: size.width, height: size.height * 0.4))
+        })
+    }
+    #endif
 }
 
 extension CameraModel: AVCapturePhotoCaptureDelegate {
+    func photoOutput(_ output: AVCapturePhotoOutput, willCapturePhotoFor resolvedSettings: AVCaptureResolvedPhotoSettings) {
+        DispatchQueue.main.async {
+            self.notice = nil
+            self.shutterCount += 1
+        }
+    }
+
     func photoOutput(_ output: AVCapturePhotoOutput, didFinishProcessingPhoto photo: AVCapturePhoto, error: Error?) {
-        guard error == nil, let data = photo.fileDataRepresentation() else { return }
+        guard error == nil, let data = photo.fileDataRepresentation(), let image = UIImage(data: data) else {
+            reportUnsaved("The photo could not be taken. Try again.")
+            return
+        }
+        show(image)
         PHPhotoLibrary.requestAuthorization(for: .addOnly) { status in
-            guard status == .authorized || status == .limited else { return }
+            guard status == .authorized || status == .limited else {
+                self.reportUnsaved("Photo not saved. Allow Photos access in Settings.")
+                return
+            }
             PHPhotoLibrary.shared().performChanges({
                 PHAssetCreationRequest.forAsset().addResource(with: .photo, data: data, options: nil)
+            }, completionHandler: { saved, _ in
+                if !saved { self.reportUnsaved("Photo not saved. Photos reported an error.") }
             })
         }
-        let image = UIImage(data: data)
-        DispatchQueue.main.async { self.lastCapture = image }
     }
 }

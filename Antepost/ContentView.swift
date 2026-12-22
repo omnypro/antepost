@@ -13,6 +13,7 @@ struct ContentView: View {
     @State private var edgeOpacity = 0.9
     @State private var oldTilt: Tilt?
     @State private var showCompare = false
+    @State private var blink = false
 
     // Overlay transform: committed value plus the in-flight gesture delta.
     @State private var position = CGSize.zero
@@ -43,6 +44,13 @@ struct ContentView: View {
         .onChange(of: pickerItem) { _, item in
             Task { await loadReference(item) }
         }
+        .onChange(of: camera.shutterCount) {
+            blink = true
+            Task {
+                try? await Task.sleep(for: .milliseconds(60))
+                withAnimation(.easeOut(duration: 0.2)) { blink = false }
+            }
+        }
         .sheet(isPresented: $showCompare) {
             if let before = reference, let after = camera.lastCapture {
                 BeforeAfterView(before: before, after: after)
@@ -57,9 +65,10 @@ struct ContentView: View {
             if let notice = camera.notice {
                 Text(notice)
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.white.opacity(0.8))
                     .multilineTextAlignment(.center)
-                    .padding()
+                    .padding(.horizontal, 14).padding(.vertical, 8)
+                    .background(.black.opacity(0.6), in: Capsule())
                     .turned(level.hold)
             }
             GeometryReader { geo in
@@ -80,6 +89,9 @@ struct ContentView: View {
                 }
             }
             .allowsHitTesting(false)
+            Color.black
+                .opacity(blink ? 1 : 0)
+                .allowsHitTesting(false)
             Color.clear
                 .contentShape(Rectangle())
                 .gesture(transformGesture)
@@ -197,8 +209,22 @@ struct ContentView: View {
             Image(systemName: "rectangle.split.2x1")
                 .font(.title3)
                 .foregroundStyle(.white.opacity(ready ? 1 : 0.4))
-                .turned(level.hold)
                 .frame(width: 56, height: 56)
+                .background {
+                    // The new photo pops in here, dimmed enough to keep the symbol readable.
+                    if let thumbnail = camera.lastThumbnail {
+                        Image(uiImage: thumbnail)
+                            .resizable()
+                            .scaledToFill()
+                            .frame(width: 56, height: 56)
+                            .overlay(.black.opacity(0.25))
+                            .clipShape(Circle())
+                            .id(camera.captureCount)
+                            .transition(.asymmetric(insertion: .scale(scale: 0.3).combined(with: .opacity), removal: .identity))
+                    }
+                }
+                .animation(.spring(duration: 0.35, bounce: 0.3), value: camera.captureCount)
+                .turned(level.hold)
                 .glassEffect(.regular.interactive(ready), in: Circle())
         }
         .buttonStyle(.plain)

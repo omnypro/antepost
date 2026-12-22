@@ -56,13 +56,23 @@ struct ShutterButton: View {
         Button(action: action) {
             Circle()
                 .fill(matches ? .green : .white)
-                .padding(8)
-                .overlay(Circle().strokeBorder(.white, lineWidth: 4))
-                .frame(width: 74, height: 74)
                 .animation(.easeOut(duration: 0.15), value: matches)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(ShutterStyle())
         .accessibilityLabel("Take photo")
+    }
+}
+
+/// The disc shrinks inside a fixed ring while pressed.
+private struct ShutterStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .padding(8)
+            .scaleEffect(configuration.isPressed ? 0.86 : 1)
+            .animation(.spring(duration: 0.2), value: configuration.isPressed)
+            .overlay(Circle().strokeBorder(.white, lineWidth: 4))
+            .frame(width: 74, height: 74)
+            .contentShape(Circle())
     }
 }
 
