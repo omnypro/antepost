@@ -71,7 +71,7 @@ private struct ShutterStyle: ButtonStyle {
             .scaleEffect(configuration.isPressed ? 0.86 : 1)
             .animation(.spring(duration: 0.2), value: configuration.isPressed)
             .overlay(Circle().strokeBorder(.white, lineWidth: 4))
-            .frame(width: 74, height: 74)
+            .frame(width: 72, height: 72)
             .contentShape(Circle())
     }
 }

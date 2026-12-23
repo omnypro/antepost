@@ -22,11 +22,12 @@ struct LevelBars: View {
                                  span: 12, tolerance: LevelMonitor.pitchTolerance)
         GeometryReader { geo in
             ZStack {
-                HStack(spacing: 26) {
+                HStack(spacing: 24) {
                     LevelCell(reading: roll)
                     LevelCell(reading: pitch)
                 }
-                .padding(.horizontal, 22)
+                .padding(.horizontal, 16)
+                .frame(height: geo.size.height, alignment: .bottom)
                 .opacity(level.hold.isSideways ? 0 : 1)
                 .accessibilityHidden(level.hold.isSideways)
 
@@ -34,7 +35,7 @@ struct LevelBars: View {
                     LevelColumn(reading: roll)
                     LevelColumn(reading: pitch)
                 }
-                .padding(.vertical, 22)
+                .padding(.vertical, 16)
                 .frame(width: geo.size.height, height: geo.size.width)
                 .rotationEffect(level.hold == .topRight ? .degrees(-90) : .degrees(90))
                 .opacity(level.hold.isSideways ? 1 : 0)
@@ -72,7 +73,7 @@ private struct LevelCell: View {
 
     var body: some View {
         VStack(spacing: 4) {
-            HStack(alignment: .firstTextBaseline, spacing: 6) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Text(reading.name).font(.caption).foregroundStyle(.secondary)
                 Spacer(minLength: 0)
                 Text(reading.nowText).font(.system(size: 19, weight: .semibold)).foregroundStyle(reading.color)
@@ -82,6 +83,7 @@ private struct LevelCell: View {
             }
             .monospacedDigit()
             .lineLimit(1)
+            .frame(height: 24)
             LevelRuler(reading: reading).frame(height: 24)
         }
         .accessibilityElement(children: .combine)
@@ -93,7 +95,7 @@ private struct LevelColumn: View {
     let reading: LevelReading
 
     var body: some View {
-        VStack(spacing: 6) {
+        VStack(spacing: 8) {
             VStack(spacing: 0) {
                 Text(reading.nowText).foregroundStyle(reading.color)
                 if reading.hasOld {
@@ -124,7 +126,8 @@ private struct LevelRuler: View {
         let span = max(reading.span, (abs(reading.target) * 1.5 / 5).rounded(.up) * 5)
         let step = span > 12 ? 5.0 : 1.0
         GeometryReader { geo in
-            let half = geo.size.width / 2 - 6
+            // Half a tick's width in, so that the end ticks sit flush with the edges.
+            let half = geo.size.width / 2 - 0.75
             let x = { (value: Double) in geo.size.width / 2 + min(max(value / span, -1), 1) * half }
             ZStack {
                 Path { path in

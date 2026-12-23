@@ -28,15 +28,16 @@ struct ContentView: View {
 
     private var hasMoved: Bool { position != .zero || scale != 1 || angle != .zero }
 
+    // Spacing and control sizes stay on a 4 point grid.
     var body: some View {
         VStack(spacing: 0) {
             LevelBars(level: level, old: oldTilt)
                 .frame(height: 64)
-                .padding(.bottom, 10)
+                .padding(.bottom, 12)
             viewfinder
                 .layoutPriority(1)
             controls
-                .frame(maxHeight: .infinity)
+                .frame(maxHeight: .infinity, alignment: .top)
         }
         .background(Color.black.ignoresSafeArea())
         .onAppear {
@@ -69,7 +70,7 @@ struct ContentView: View {
                     .font(.footnote)
                     .foregroundStyle(.white.opacity(0.8))
                     .multilineTextAlignment(.center)
-                    .padding(.horizontal, 14).padding(.vertical, 8)
+                    .padding(.horizontal, 16).padding(.vertical, 8)
                     .background(.black.opacity(0.6), in: Capsule())
                     .turned(level.hold)
             }
@@ -127,8 +128,8 @@ struct ContentView: View {
     }
 
     private var controls: some View {
-        VStack(spacing: 0) {
-            HStack(spacing: 10) {
+        VStack(spacing: 8) {
+            HStack(spacing: 8) {
                 Button("Reset overlay", systemImage: "arrow.counterclockwise", action: resetTransform)
                     .labelStyle(.iconOnly)
                     .turned(level.hold)
@@ -152,9 +153,8 @@ struct ContentView: View {
             }
             // Keeps its height while hidden so that the shutter never moves.
             .frame(height: 28)
-            .padding(.top, 6)
+            .padding(.top, 4)
             .buttonStyle(.plain)
-            Spacer(minLength: 0)
             HStack {
                 beforeButton
                 Spacer()
@@ -165,8 +165,7 @@ struct ContentView: View {
                 compareButton
             }
             .padding(.horizontal, 12)
-            Spacer(minLength: 0)
-            HStack(spacing: 10) {
+            HStack(spacing: 8) {
                 GlassSegments(segments: [
                     Segment(id: "photo", label: String(localized: "Photo"), symbol: "photo", isOn: !showEdges) { showEdges = false },
                     Segment(id: "edges", label: String(localized: "Edges"), symbol: "rectangle.dashed", isOn: showEdges) { showEdges = true },
@@ -213,11 +212,10 @@ struct ContentView: View {
                         .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(.oldPhoto, lineWidth: 2))
                 } else {
                     Image(systemName: "photo.badge.plus")
-                        .font(.title3)
+                        .font(.title2)
                         .foregroundStyle(.oldPhoto)
                         .turned(level.hold)
                         .frame(width: 56, height: 56)
-                        .background(.white.opacity(0.12), in: RoundedRectangle(cornerRadius: 14))
                 }
             }
             .contentShape(Rectangle())
@@ -238,14 +236,14 @@ struct ContentView: View {
                         .transition(.asymmetric(insertion: .scale(scale: 0.3).combined(with: .opacity), removal: .identity))
                 } else {
                     Image(systemName: "rectangle.split.2x1")
-                        .font(.title3)
+                        .font(.title2)
                         .foregroundStyle(.white.opacity(0.4))
                 }
             }
             .frame(width: 56, height: 56)
             .animation(.spring(duration: 0.35, bounce: 0.3), value: camera.captureCount)
             .turned(level.hold)
-            .glassEffect(.regular.interactive(ready), in: Circle())
+            .contentShape(Circle())
         }
         .buttonStyle(UndimmedStyle())
         .disabled(!ready)

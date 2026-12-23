@@ -21,9 +21,9 @@ struct BeforeAfterView: View {
                     .fill(.white)
                     .frame(width: 2)
                     .offset(x: geo.size.width * split - 1)
-                Text("Before").font(.caption.bold()).padding(6)
+                Text("Before").font(.caption.bold()).padding(8)
                     .background(.black.opacity(0.5), in: Capsule()).padding(8)
-                Text("After").font(.caption.bold()).padding(6)
+                Text("After").font(.caption.bold()).padding(8)
                     .background(.black.opacity(0.5), in: Capsule()).padding(8)
                     .frame(maxWidth: .infinity, alignment: .trailing)
             }
